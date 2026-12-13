@@ -200,7 +200,7 @@ Isi `.env.example`:
 ```env
 MONGODB_URI=mongodb://127.0.0.1:27017
 MONGODB_DB=visit_flow
-JWT_SECRET=rahasia-super-aman-visit-flow-2026
+JWT_SECRET=isi-dengan-kunci-rahasia-acak-anda
 ```
 
 | Variabel | Wajib | Keterangan |
