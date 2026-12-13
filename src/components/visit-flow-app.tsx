@@ -2,18 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Plus } from "lucide-react";
 import { ActivityTable } from "@/components/activity-table";
 import { CreateActivityModal } from "@/components/create-activity-modal";
 import { FilterBar, type ActivityFilters } from "@/components/filter-bar";
 import { Header } from "@/components/header";
 import { SummaryCards } from "@/components/summary-cards";
+import { useToast } from "@/components/toast";
 import { ApiError, apiFetch, isAbortError } from "@/lib/api";
-import type {
-  Activity,
-  ActivitySummary,
-  PublicUser,
-} from "@/types";
+import type { Activity, ActivitySummary, PublicUser } from "@/types";
 
 const initialFilters: ActivityFilters = {
   search: "",
@@ -25,6 +21,7 @@ const initialFilters: ActivityFilters = {
 
 export function VisitFlowApp({ user }: { user: PublicUser }) {
   const router = useRouter();
+  const toast = useToast();
   const [filters, setFilters] = useState<ActivityFilters>(initialFilters);
   const [searchInput, setSearchInput] = useState("");
   const [activities, setActivities] = useState<Activity[]>([]);
@@ -116,25 +113,32 @@ export function VisitFlowApp({ user }: { user: PublicUser }) {
     setPendingId(activity.id);
     setError(null);
 
+    const nextStatus =
+      activity.status === "VISITED" ? "NOT_VISITED" : "VISITED";
+
     try {
       await apiFetch(`/api/activities/${activity.id}`, {
         method: "PATCH",
         body: JSON.stringify({
-          status:
-            activity.status === "VISITED" ? "NOT_VISITED" : "VISITED",
+          status: nextStatus,
         }),
       });
+      toast.push(
+        `Status kunjungan diperbarui menjadi ${nextStatus}.`,
+        "success",
+      );
       setRefreshKey((key) => key + 1);
     } catch (requestError) {
       if (requestError instanceof ApiError && requestError.status === 401) {
         router.replace("/login");
         return;
       }
-      setError(
-        requestError instanceof Error
+      const message =
+        requestError instanceof ApiError
           ? requestError.message
-          : "Gagal memperbarui status kunjungan.",
-      );
+          : "Tidak dapat terhubung ke server. Silakan coba lagi.";
+      setError(message);
+      toast.push(message, "error");
     } finally {
       setPendingId(null);
     }
@@ -151,43 +155,29 @@ export function VisitFlowApp({ user }: { user: PublicUser }) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <Header user={user} />
+      <Header user={user} onCreate={() => setCreateOpen(true)} />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-5 sm:gap-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                Dashboard
-              </p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900">
-                Rencana Kunjungan
-              </h1>
-              <p className="mt-1 text-sm text-zinc-500">
-                Pantau dan perbarui status kunjungan sales.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-zinc-900 px-3.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 sm:w-auto"
-            >
-              <Plus className="size-3.5" aria-hidden />
-              Tambah Kunjungan
-            </button>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <div className="flex flex-col gap-4 sm:gap-5">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-zinc-900 sm:text-2xl">
+              Rencana Kunjungan
+            </h1>
+            <p className="mt-1 text-xs leading-5 text-zinc-500 sm:text-sm">
+              Pantau status kunjungan tim sales untuk segmen B2G dan B2B.
+            </p>
           </div>
 
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
+              className="flex flex-col gap-2 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-[11px] leading-5 text-red-700 sm:flex-row sm:items-center"
             >
-              <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <p className="flex-1 leading-5">{error}</p>
+              <p className="flex-1">{error}</p>
               <button
                 type="button"
                 onClick={() => setRefreshKey((key) => key + 1)}
-                className="shrink-0 font-medium underline underline-offset-2 hover:text-red-800"
+                className="inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-red-200 bg-white px-2.5 text-[11px] font-medium text-red-700 transition-colors hover:border-red-300 hover:bg-red-100/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
               >
                 Coba lagi
               </button>
@@ -195,27 +185,27 @@ export function VisitFlowApp({ user }: { user: PublicUser }) {
           )}
 
           {!initialLoadFailed && (
-            <SummaryCards summary={summary} loading={loading} />
-          )}
+            <>
+              <SummaryCards summary={summary} loading={loading} />
 
-          <FilterBar
-            values={filters}
-            searchValue={searchInput}
-            onSearchChange={setSearchInput}
-            onChange={updateFilters}
-            onReset={resetFilters}
-            loading={loading}
-          />
+              <FilterBar
+                values={filters}
+                searchValue={searchInput}
+                onSearchChange={setSearchInput}
+                onChange={updateFilters}
+                onReset={resetFilters}
+                loading={loading}
+              />
 
-          {!initialLoadFailed && (
-            <ActivityTable
-              activities={activities}
-              loading={loading}
-              pendingId={pendingId}
-              filtered={filtered}
-              onToggle={toggleStatus}
-              onReset={resetFilters}
-            />
+              <ActivityTable
+                activities={activities}
+                loading={loading}
+                pendingId={pendingId}
+                filtered={filtered}
+                onToggle={toggleStatus}
+                onReset={resetFilters}
+              />
+            </>
           )}
         </div>
       </main>
@@ -224,9 +214,13 @@ export function VisitFlowApp({ user }: { user: PublicUser }) {
         <CreateActivityModal
           defaultSalesName={user.name}
           onClose={() => setCreateOpen(false)}
-          onCreated={() => {
+          onCreated={(entityName) => {
             setCreateOpen(false);
             setRefreshKey((key) => key + 1);
+            toast.push(
+              `Rencana kunjungan ke ${entityName} berhasil ditambahkan.`,
+              "success",
+            );
           }}
         />
       )}
